@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@crafter-cms/sdk": "github:crafterhq/sdk#aeaaddc3c0a368bb24980a0fe743f809592796ee",
     "@hookform/resolvers": "^5.2.1",
     "@lexical/code": "^0.34.0",
     "@lexical/link": "^0.34.0",

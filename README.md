@@ -127,3 +127,15 @@ src/
 ## 📄 Lisans
 
 Bu proje [Crafter](https://crafter.net.tr) altyapısı için geliştirilmiştir.
+
+## Crafter SDK v2 and LLC checkout
+
+The theme talks to Crafter through the official SDK (`@crafter-cms/sdk`, direct mode, see `src/lib/crafter.ts`).
+Set `NEXT_PUBLIC_BACKEND_URL` (e.g. `https://api.crafter.net.tr`) and `NEXT_PUBLIC_WEBSITE_ID`.
+
+- **LLC stores** (seller Crafter Technologies LLC): the cart is paid on the Crafter-hosted checkout
+  (`POST /website/payment/checkout-session`). Card form, 3-D Secure, tax and currency are handled by Crafter.
+  The buyer returns to `/order/complete` (success) or `/cart` (cancel) on the store's primary domain, so deploy
+  the theme on that domain. Balance top-ups use the in-page card form (`src/components/checkout/card-payment.tsx`).
+- **TR stores**: the existing balance purchase and provider top-up flows are unchanged.
+- Prices and top-ups use the store currency from Crafter; nothing is hard-coded to TRY.

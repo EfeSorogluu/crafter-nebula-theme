@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { X, ShoppingCart, Plus, Minus, CreditCard } from "lucide-react";
 import { useCart } from "@/lib/context/CartContext";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useContext } from "react";
 import { AuthContext } from "@/lib/context/AuthContext";
+import { createHostedCheckout, getSellerMode } from "@/lib/crafter";
+import { checkoutMessages } from "@/lib/i18n/checkout.i18n";
 
 interface CartProps {
   isOpen: boolean;
@@ -33,6 +35,37 @@ export default function Cart({ isOpen, onClose, currency }: CartProps) {
   const router = useRouter();
   const [couponCode, setCouponCode] = useState("");
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+  // LLC stores pay the cart on the Crafter-hosted checkout instead of spending balance
+  const [sellerMode, setSellerMode] = useState<"llc" | "tr">("tr");
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const t = checkoutMessages();
+
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated) return;
+    let cancelled = false;
+    getSellerMode().then(({ mode }) => {
+      if (!cancelled) setSellerMode(mode);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isAuthenticated]);
+
+  const handleHostedCheckout = async () => {
+    setCheckoutError(null);
+    setIsRedirecting(true);
+    try {
+      const url = await createHostedCheckout(
+        cartState.items.map((item) => ({ productId: item.id, quantity: item.quantity })),
+        cartState.coupon?.code ?? null,
+      );
+      window.location.href = url;
+    } catch {
+      setCheckoutError(t.checkoutFailed);
+      setIsRedirecting(false);
+    }
+  };
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -61,6 +94,7 @@ export default function Cart({ isOpen, onClose, currency }: CartProps) {
 
   const getPaymentButtonText = () => {
     if (!user) return "Giriş Yap";
+    if (sellerMode === "llc") return t.payByCard;
 
     // Mock user balance - replace with actual user balance from context
     const userBalance = 100; // This should come from user context
@@ -77,6 +111,7 @@ export default function Cart({ isOpen, onClose, currency }: CartProps) {
     if (!isAuthenticated && !isLoading) {
       return () => router.push("/auth/sign-in");
     }
+    if (sellerMode === "llc") return handleHostedCheckout;
 
     // Mock user balance - replace with actual user balance from context
     const userBalance = 100; // This should come from user context
@@ -367,12 +402,12 @@ export default function Cart({ isOpen, onClose, currency }: CartProps) {
                 className="w-full"
                 size="lg"
                 onClick={getPaymentButtonAction()}
-                disabled={cartState.isLoading}
+                disabled={cartState.isLoading || isRedirecting}
               >
-                {cartState.isLoading ? (
+                {cartState.isLoading || isRedirecting ? (
                   <div className="flex items-center space-x-2">
                     <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                    <span>İşleniyor...</span>
+                    <span>{isRedirecting ? t.redirecting : "İşleniyor..."}</span>
                   </div>
                 ) : (
                   <div className="flex items-center space-x-2">
@@ -381,6 +416,14 @@ export default function Cart({ isOpen, onClose, currency }: CartProps) {
                   </div>
                 )}
               </Button>
+              {sellerMode === "llc" && (
+                <p className="text-xs text-muted-foreground text-center">{t.secureNote}</p>
+              )}
+              {checkoutError && (
+                <p className="text-sm text-destructive text-center" role="alert">
+                  {checkoutError}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -38,6 +38,9 @@ import {
   ArrowRight
 } from "lucide-react";
 import { AuthContext } from "@/lib/context/AuthContext";
+import { normalizePaymentResponse } from "@crafter-cms/sdk";
+import { getSellerMode, getStoreCurrency } from "@/lib/crafter";
+import CardPayment, { type CardPaymentSession } from "@/components/checkout/card-payment";
 import { paymentService } from "@/lib/api/services/paymentService";
 import { userService } from "@/lib/api/services/userService";
 import { PaymentProvider } from "@/lib/types/payment";
@@ -90,6 +93,15 @@ export default function Wallet({ paymentId, event, currency }: WalletProps) {
   });
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  // Store currency and seller mode come from Crafter (SDK v2); LLC stores take card payments in-page
+  const [storeCurrency, setStoreCurrency] = useState("TRY");
+  const [sellerMode, setSellerMode] = useState<"llc" | "tr">("tr");
+  const [cardSession, setCardSession] = useState<CardPaymentSession | null>(null);
+
+  useEffect(() => {
+    getStoreCurrency("TRY").then(setStoreCurrency);
+    getSellerMode().then(({ mode }) => setSellerMode(mode));
+  }, []);
   const [isEmailEditing, setIsEmailEditing] = useState(false);
   const [tempEmail, setTempEmail] = useState("");
 
@@ -264,7 +276,7 @@ export default function Wallet({ paymentId, event, currency }: WalletProps) {
         websiteId: WEBSITE_ID || "",
         providerId: selectedPaymentMethod,
         amount: parseFloat(amount),
-        currency: "TRY",
+        currency: storeCurrency,
         basket: [
           {
             name: "Kredi Yükleme",
@@ -276,13 +288,20 @@ export default function Wallet({ paymentId, event, currency }: WalletProps) {
           name: billingInfo.fullName,
           email: billingInfo.email,
           phone: billingInfo.phone,
-          address: "Türkiye",
+          address: sellerMode === "tr" ? "Türkiye" : "",
         },
       };
 
       const response = await paymentServiceInstance.initiatePayment(paymentData);
 
-      if (response.success) {
+      // LLC stores: CrafterPayments card session, completed in-page with the card form
+      const card = normalizePaymentResponse(response as unknown as Record<string, any>).stripe;
+      if (response.success && card) {
+        setCardSession(card);
+        setPaymentResponse(null);
+        setShowPaymentDialog(true);
+      } else if (response.success) {
+        setCardSession(null);
         setPaymentResponse(response);
         setShowPaymentDialog(true);
 
@@ -761,6 +780,7 @@ export default function Wallet({ paymentId, event, currency }: WalletProps) {
               Güvenli Ödeme İşlemi
             </DialogTitle>
           </DialogHeader>
+          {cardSession && <CardPayment session={cardSession} />}
           {paymentResponse && paymentResponse.type === "iframe" && (
             <div
               className="w-full h-[calc(90vh-80px)] overflow-hidden bg-white"
